@@ -2,6 +2,7 @@
 
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
 load("@bazel_skylib//lib:paths.bzl", "paths")
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:defs.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//d:providers.bzl", "DSourceInfo", "DDepsInfo")
@@ -56,6 +57,16 @@ common_attrs = {
         default = "//d/private/scripts:compile_bitcode.sh",
         allow_single_file = True,
         doc = "Bitcode compilation script for single-action bitcode compilation",
+    ),
+    "_exact_deps": attr.label(
+        default = "//:exact_deps",
+        providers = [BuildSettingInfo],
+        doc = "Whether a compile's action key holds only the imported D sources it read",
+    ),
+    "_record_unread_deps": attr.label(
+        default = "//:record_unread_deps",
+        providers = [BuildSettingInfo],
+        doc = "Whether a compile writes the list of dependency files it did not read, without bazel pruning with it",
     ),
     "_linux_constraint": attr.label(default = "@platforms//os:linux", doc = "Linux platform constraint"),
     "_macos_constraint": attr.label(default = "@platforms//os:macos", doc = "macOS platform constraint"),
@@ -117,6 +128,17 @@ library_attrs = dicts.add(
         ),
         "implementation_deps": attr.label_list(
             doc = "Private dependencies not propagated to consumers.",
+            providers = [[CcInfo], [DInfo], [DDepsInfo]],
+            default = [],
+        ),
+        "link_only_deps": attr.label_list(
+            doc = """Link-only dependencies: their object code is propagated
+                transitively to the final binary, but their interface is NOT
+                added to this target's compile inputs and NOT propagated to
+                consumers. Use for object-code transit edges where the
+                interface is already supplied through `deps` (e.g. fine-grained
+                per-file -exports leaves), so the compile rebuild cone stays
+                narrow while linking still works via transit.""",
             providers = [[CcInfo], [DInfo], [DDepsInfo]],
             default = [],
         ),
@@ -212,6 +234,25 @@ def _get_srcs(ctx):
         source_map = {}
     return srcs, hdrs, exports, exports_no_hdrs, string_srcs, source_map
 
+def _candidate_path(f):
+    # A directory stays a used input: -makedeps lists the files read under it, never the directory.
+    return None if f.is_directory else f.path
+
+def _flag_name(flag):
+    # ldc2 takes -name and --name alike.
+    return flag.lstrip("-").split("=", 1)[0]
+
+def _sets_flag(flags, name):
+    return any([_flag_name(f) == name for f in flags])
+
+def _time_trace_enabled(flags):
+    # The last -ftime-trace[=bool] wins.
+    enabled = False
+    for f in flags:
+        if _flag_name(f) == "ftime-trace":
+            enabled = "=" not in f or f.split("=", 1)[1].lower() not in ("false", "0")
+    return enabled
+
 def _compilation_impl(ctx, target_type, config, toolchain, imports, string_imports, compiler_flags, versions, global_versions, all_d_deps, source_map):
     compilation_mode = ctx.var["COMPILATION_MODE"]
     single_object = config.single_object
@@ -223,11 +264,34 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     args = ctx.actions.args()
 
     # Apply compiler flags in order: toolchain common, toolchain per-mode, user flags
-    if toolchain.compiler_flags:
-        args.add_all(toolchain.compiler_flags)
+    toolchain_flags = (toolchain.compiler_flags or []) + (toolchain.compiler_flags_per_mode or {}).get(compilation_mode, [])
+    args.add_all(toolchain_flags)
 
-    if toolchain.compiler_flags_per_mode and compilation_mode in toolchain.compiler_flags_per_mode:
-        args.add_all(toolchain.compiler_flags_per_mode[compilation_mode])
+    # Feature flags defined by the toolchain.  Feature flags are resolved
+    # per-target from ctx.attr.d_features and are NOT stored in DInfo, so they
+    # cannot propagate transitively the way dopts can.
+    feature_flags = toolchain.feature_flags if hasattr(toolchain, "feature_flags") else {}
+    target_feature_flags = []
+    if feature_flags:
+        effective_features = list(ctx.features) + [
+            f for f in ctx.attr.d_features
+            if f not in ctx.features
+        ]
+        for feature in effective_features:
+            if feature in feature_flags:
+                target_feature_flags.extend(feature_flags[feature])
+    user_flags = compiler_flags.to_list()
+
+    # Without an explicit file, ldc2 names the profile after the first object and writes it
+    # outside the declared outputs, so bazel drops it.
+    time_trace = None
+    if _sets_flag(user_flags + target_feature_flags, "ftime-trace"):
+        fail("%s: set --ftime-trace in the toolchain's compiler flags, not in dopts or a d_feature: only those get a declared profile." % ctx.label)
+    if _sets_flag(toolchain_flags + user_flags + target_feature_flags, "ftime-trace-file"):
+        fail("%s: drop --ftime-trace-file: rules_d passes it with --ftime-trace, and ldc2 rejects a second one." % ctx.label)
+    if _time_trace_enabled(toolchain_flags):
+        time_trace = ctx.actions.declare_file(ctx.label.name + ".time-trace")
+        args.add(time_trace, format = "--ftime-trace-file=%s")
 
     for src in srcs:
         if src in source_map:
@@ -236,23 +300,12 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
             args.add(src)
     args.add_all(imports.to_list(), format_each = "-I=%s")
     args.add_all(string_imports.to_list(), format_each = "-J=%s")
-    args.add_all(compiler_flags.to_list())
+    args.add_all(user_flags)
 
     # Use version_flag from toolchain config
     version_flag = toolchain.version_flag if toolchain.version_flag else "-version="
     args.add_all(global_versions + versions.to_list(), format_each = version_flag + "%s")
-    # Apply feature flags defined by the toolchain.  Feature flags are resolved
-    # per-target from ctx.attr.d_features and are NOT stored in DInfo, so they
-    # cannot propagate transitively the way dopts can.
-    feature_flags = toolchain.feature_flags if hasattr(toolchain, "feature_flags") else {}
-    if feature_flags:
-        effective_features = list(ctx.features) + [
-            f for f in ctx.attr.d_features
-            if f not in ctx.features
-        ]
-        for feature in effective_features:
-            if feature in feature_flags:
-                args.add_all(feature_flags[feature])
+    args.add_all(target_feature_flags)
 
     output = None
     if target_type == TARGET_TYPE.TEST:
@@ -293,12 +346,6 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     if source_map:
         source_map_file = write_source_map(ctx, source_map)
 
-    inputs = depset(
-        direct = (srcs + string_srcs + hdrs + exports + exports_no_hdrs + [wrapper_script] + ([source_map_file] if source_map_file else [])),
-        transitive = [toolchain.d_compiler[DefaultInfo].default_runfiles.files] +
-                     [d.interface_srcs for d in all_d_deps],
-    )
-
     # Prepare environment variables for wrapper
     env = dict(ctx.var)
     env["LDC2_REAL"] = toolchain.d_compiler[DefaultInfo].files_to_run.executable.path
@@ -307,6 +354,31 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
         env["LDC2_SOURCE_MAP"] = source_map_file.path
     if toolchain.debug_repo_root_override:
         env["LDC2_DEBUG_REPO_ROOT_OVERRIDE"] = toolchain.debug_repo_root_override
+
+    # Exact deps: the wrapper lists the dependency files (D sources and string-import files) the compile did not
+    # read. The candidates file itself stays in the key: a file added to a dependency can satisfy an import or a
+    # string import that found no file (one in __traits(compiles) does not fail the compile).
+    # record_unread_deps declares the same action and only withholds the list from bazel: command, env,
+    # inputs and outputs must not depend on which of the two flags is set, or their remote keys differ.
+    candidates = []
+    unused_inputs = None
+    exact_deps = ctx.attr._exact_deps[BuildSettingInfo].value
+    if exact_deps or ctx.attr._record_unread_deps[BuildSettingInfo].value:
+        candidates_file = ctx.actions.declare_file(ctx.label.name + ".d_candidates")
+        candidate_lines = ctx.actions.args()
+        candidate_lines.set_param_file_format("multiline")
+        candidate_lines.add_all(depset(transitive = [d.interface_srcs for d in all_d_deps]), map_each = _candidate_path)
+        ctx.actions.write(candidates_file, candidate_lines)
+        unused_inputs = ctx.actions.declare_file(ctx.label.name + ".unused_inputs")
+        env["D_EXACT_DEPS_CANDIDATES"] = candidates_file.path
+        env["D_EXACT_DEPS_UNUSED"] = unused_inputs.path
+        candidates = [candidates_file]
+
+    inputs = depset(
+        direct = (srcs + string_srcs + hdrs + exports + exports_no_hdrs + [wrapper_script] + ([source_map_file] if source_map_file else []) + candidates),
+        transitive = [toolchain.d_compiler[DefaultInfo].default_runfiles.files] +
+                     [d.interface_srcs for d in all_d_deps],
+    )
 
     # Declare bitcode object files if compiling via bitcode
     bc_objs = []
@@ -352,10 +424,14 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     # Stage 1: Compile (and optionally unpack if bitcode)
     args.add(compile_output, format = "-of=%s")
     outputs = [compile_output] + bc_objs
+    if time_trace:
+        outputs.append(time_trace)
     tools = [toolchain.d_compiler[DefaultInfo].files_to_run]
     # Add ar_tool to tools if using it for unpacking
     if compile_via_bc and toolchain.ar_tool:
         tools.append(toolchain.ar_tool[DefaultInfo].files_to_run)
+    if unused_inputs:
+        outputs.append(unused_inputs)
 
     ctx.actions.run(
         inputs = inputs,
@@ -367,6 +443,7 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
         use_default_shell_env = False,
         mnemonic = "Dcompile",
         progress_message = "Compiling D %s %s" % (target_type, ctx.label.name),
+        unused_inputs_list = unused_inputs if exact_deps else None,
     )
 
     # Stage 2 & 3: Bitcode to native compilation and repacking (if bitcode enabled)
@@ -387,6 +464,7 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
         native_library_to_link = library_to_link,
         bc_object = bc_obj,
         bc_library_to_link = bc_library_to_link,
+        time_trace = time_trace,
     )
 
 def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = False, cycle_breaker_lib = None):
@@ -439,7 +517,24 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         impl_c_deps = [d[CcInfo] for d in flattened_impl_deps if CcInfo in d]
         impl_d_deps = [d[DInfo] for d in flattened_impl_deps if DInfo in d]
 
-    # For compilation: use ALL deps (regular + implementation)
+    # Link-only dependencies: object code transits to the final binary, but
+    # the interface is NOT added to compile inputs and NOT propagated to
+    # consumers. Gathered separately so they never enter all_*_deps (compile)
+    # nor the propagated interface_srcs — only the linking_context below.
+    linkonly_c_deps = []
+    linkonly_d_deps = []
+    if hasattr(ctx.attr, "link_only_deps") and ctx.attr.link_only_deps:
+        flattened_linkonly_deps = []
+        for d in ctx.attr.link_only_deps:
+            if DDepsInfo not in d:
+                flattened_linkonly_deps.append(d)
+            else:
+                flattened_linkonly_deps.extend(d[DDepsInfo].deps)
+        linkonly_c_deps = [d[CcInfo] for d in flattened_linkonly_deps if CcInfo in d]
+        linkonly_d_deps = [d[DInfo] for d in flattened_linkonly_deps if DInfo in d]
+
+    # For compilation: use ALL deps (regular + implementation). link_only_deps
+    # are deliberately excluded — they contribute object code only.
     all_c_deps = c_deps + impl_c_deps
     all_d_deps = d_deps + impl_d_deps
 
@@ -514,6 +609,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
     output = None
     bc_output = None
     bc_library_to_link = None
+    time_trace = None
     # Skip compilation if no sources (header-only or deps-only library)
     if has_srcs and not cycle_breaker:
         compilation_result = _compilation_impl(ctx, target_type, config, toolchain, imports, string_imports, compiler_flags, versions, global_versions, all_d_deps, our_source_map)
@@ -521,6 +617,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         output = compilation_result.native_object
         bc_output = compilation_result.bc_object
         bc_library_to_link = compilation_result.bc_library_to_link
+        time_trace = compilation_result.time_trace
 
     # Expand $(location ...) / $(execpath ...) / $(rootpath ...) against the
     # rule's additional_linker_inputs (matching cc_library.linkopts semantics).
@@ -549,7 +646,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
             direct = [linker_input] if linker_input else None,
             transitive = [
                 d.linking_context.linker_inputs
-                for d in all_c_deps + all_d_deps
+                for d in all_c_deps + all_d_deps + linkonly_c_deps + linkonly_d_deps
             ],
         ),
     )
@@ -558,8 +655,8 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
             direct = [bc_linker_input] if bc_linker_input else None,
             transitive = [
                 d.bc_linking_context.linker_inputs
-                for d in all_d_deps
-            ] + [d.linking_context.linker_inputs for d in all_c_deps],
+                for d in all_d_deps + linkonly_d_deps
+            ] + [d.linking_context.linker_inputs for d in all_c_deps + linkonly_c_deps],
         ),
     )
     # For DInfo propagation: use only regular deps (not implementation deps)
@@ -589,5 +686,9 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         libs_non_bc = depset(
             direct = [output] if (output and target_type == TARGET_TYPE.LIBRARY and not compile_via_bc and not ctx.attr.source_only) else [],
             transitive = [d.libs_non_bc for d in d_deps if hasattr(d, "libs_non_bc")],
+        ),
+        time_traces = depset(
+            direct = [time_trace] if time_trace else [],
+            transitive = [d.time_traces for d in all_d_deps + linkonly_d_deps],
         ),
     )
