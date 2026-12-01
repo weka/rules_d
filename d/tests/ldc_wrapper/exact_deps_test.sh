@@ -79,4 +79,23 @@ check "a candidate that does not resolve keeps every input" reads_some
 check "no candidates" reads_some
 check "no candidates, makedeps lists no file" reads_none
 
+# A failing awk (even after emitting partial output) must keep every input instead of failing the compile.
+mkdir -p fail_bin
+cat > fail_bin/awk <<'EOF'
+#!/bin/bash
+echo "weka/a/x.d"
+exit 1
+EOF
+chmod +x fail_bin/awk
+printf '%s\n' "${all_candidates[@]}" > candidates
+PATH="$PWD/fail_bin:$PATH" check "failing awk keeps every input" reads_some
+
+cat > fail_bin/paste <<'EOF'
+#!/bin/bash
+exit 1
+EOF
+chmod +x fail_bin/paste
+rm -f fail_bin/awk
+PATH="$PWD/fail_bin:$PATH" check "failing paste keeps every input" reads_some
+
 exit $((failures > 0))

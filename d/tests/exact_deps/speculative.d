@@ -24,4 +24,12 @@ else
 enum hasFlag = __traits(compiles, import("strings/flag.txt"));
 enum hasAbsent = __traits(compiles, import("strings/absent.txt"));
 
+// Served as a generated .di via LDC2_SOURCE_MAP; -makedeps records the .di symlink and realpath
+// matches it to the generated header candidate, so only hdr.unread's .di may be pruned.
+import hdr.used;
+
+int readHeader() {
+    return headerValue();
+}
+
 static assert(hasBar && hasBaz && !hasMissing && hasFlag && !hasAbsent);

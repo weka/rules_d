@@ -12,6 +12,9 @@ _flag_on = transition(
 )
 
 def _describe(action):
+    # Action.execution_info is gated behind --experimental_google_legacy_api in Bazel 8/9 and cannot
+    # be read here under default flags; compile.bzl sets no execution_requirements, and
+    # unused_inputs_list only adds Bazel's internal internal-inline-outputs hint.
     lines = ["argv: " + " ".join(action.argv)]
     lines += ["env: %s=%s" % (key, value) for key, value in sorted(action.env.items())]
     lines += ["input: " + path for path in sorted([f.path for f in action.inputs.to_list()])]

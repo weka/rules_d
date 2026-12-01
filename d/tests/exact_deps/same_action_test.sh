@@ -9,9 +9,9 @@ set -u -o pipefail
 exact=${TEST_TMPDIR:-/tmp}/exact
 recorded=${TEST_TMPDIR:-/tmp}/recorded
 
-# The flag is set by a transition here, which changes the configuration directory under bazel-out.
-sed -E 's#bazel-out/[^/]+/#bazel-out/CONFIG/#g' "$1" > "$exact" || exit 1
-sed -E 's#bazel-out/[^/]+/#bazel-out/CONFIG/#g' "$2" > "$recorded" || exit 1
+# The flag is set by a transition here, which appends -ST-<hash> to the configuration directory.
+sed -E 's#(bazel-out/[^/]+)-ST-[0-9a-f]+/#\1/#g' "$1" > "$exact" || exit 1
+sed -E 's#(bazel-out/[^/]+)-ST-[0-9a-f]+/#\1/#g' "$2" > "$recorded" || exit 1
 
 if ! grep -q '^output: .*\.unused_inputs$' "$exact"; then
     echo "FAIL: no D compile that writes an unused list is described"

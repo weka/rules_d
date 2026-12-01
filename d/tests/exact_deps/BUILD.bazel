@@ -17,11 +17,24 @@ d_library(
     ],
 )
 
-# Reads dep's files only through speculative imports; see speculative.d.
+d_library(
+    name = "hdrgen_dep",
+    srcs = [
+        "hdrgen_dep/hdr/unread.d",
+        "hdrgen_dep/hdr/used.d",
+    ],
+    generate_headers = "on",
+    imports = ["hdrgen_dep"],
+)
+
+# Reads dep's files only through speculative imports and hdrgen_dep's used module through a generated .di; see speculative.d.
 d_library(
     name = "speculative",
     srcs = ["speculative.d"],
-    deps = [":dep"],
+    deps = [
+        ":dep",
+        ":hdrgen_dep",
+    ],
 )
 
 unused_inputs(
@@ -77,4 +90,5 @@ sh_test(
         ":speculative_actions",
         ":speculative_recorded_actions",
     ],
+    target_compatible_with = ["@platforms//os:linux"],
 )
