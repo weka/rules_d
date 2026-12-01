@@ -93,8 +93,14 @@ fi
 "$LDC2_REAL" $DEBUG_PREFIX_MAP "$@" "${EXACT_DEPS_ARGS[@]}" > >(tee stdout.log) 2> >(tee stderr.log >&2)
 
 if [ -n "$D_EXACT_DEPS_UNUSED" ]; then
-    exact_deps_unused > "$D_EXACT_DEPS_UNUSED"
-    rm -f "$D_EXACT_DEPS_UNUSED".{makedeps,read,real}
+    # Write through a temp file and fall back to an empty list on any error so record_unread_deps
+    # cannot turn an unused-list failure into a compile failure.
+    if ! exact_deps_unused > "$D_EXACT_DEPS_UNUSED.tmp" \
+        || ! mv -f "$D_EXACT_DEPS_UNUSED.tmp" "$D_EXACT_DEPS_UNUSED"; then
+        echo "exact deps: failed to compute unused inputs; keeping every input" >&2
+        : > "$D_EXACT_DEPS_UNUSED"
+    fi
+    rm -f "$D_EXACT_DEPS_UNUSED".{makedeps,read,real,tmp}
 fi
 
 # If LDC_SKIP_UNPACK is set, skip unpacking (for single-action mode)
