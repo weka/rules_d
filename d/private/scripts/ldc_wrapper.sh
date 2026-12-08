@@ -89,8 +89,26 @@ if [ -n "$D_EXACT_DEPS_UNUSED" ]; then
     EXACT_DEPS_ARGS=(-makedeps="$D_EXACT_DEPS_UNUSED.makedeps")
 fi
 
+# ldc2 writes a --ftime-trace-file profile with a single write(), which Linux caps at 2 GiB, so a bigger
+# profile fails with "could not open '   '". Its stdout path uses fwrite, which has no such limit, so the
+# profile goes through stdout into the file. Any other stdout output lands in the profile too.
+TIME_TRACE_FILE=""
+LDC_ARGS=()
+for arg in "$@"; do
+    if [[ "$arg" == --ftime-trace-file=* ]]; then
+        TIME_TRACE_FILE="${arg#--ftime-trace-file=}"
+        LDC_ARGS+=(--ftime-trace-file=-)
+    else
+        LDC_ARGS+=("$arg")
+    fi
+done
+
 # Compile with real ldc2
-"$LDC2_REAL" $DEBUG_PREFIX_MAP "$@" "${EXACT_DEPS_ARGS[@]}" > >(tee stdout.log) 2> >(tee stderr.log >&2)
+if [ -n "$TIME_TRACE_FILE" ]; then
+    "$LDC2_REAL" $DEBUG_PREFIX_MAP "${LDC_ARGS[@]}" "${EXACT_DEPS_ARGS[@]}" > "$TIME_TRACE_FILE" 2> >(tee stderr.log >&2)
+else
+    "$LDC2_REAL" $DEBUG_PREFIX_MAP "${LDC_ARGS[@]}" "${EXACT_DEPS_ARGS[@]}" > >(tee stdout.log) 2> >(tee stderr.log >&2)
+fi
 
 if [ -n "$D_EXACT_DEPS_UNUSED" ]; then
     # Write through a temp file and fall back to an empty list on any error so record_unread_deps

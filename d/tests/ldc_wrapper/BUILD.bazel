@@ -8,3 +8,10 @@ sh_test(
     # Exact deps needs GNU coreutils (realpath -e, xargs -d).
     target_compatible_with = ["@platforms//os:linux"],
 )
+
+sh_test(
+    name = "time_trace_test",
+    srcs = ["time_trace_test.sh"],
+    args = ["$(rootpath //d/private/scripts:ldc_wrapper.sh)"],
+    data = ["//d/private/scripts:ldc_wrapper.sh"],
+)
