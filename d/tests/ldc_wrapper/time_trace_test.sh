@@ -34,9 +34,10 @@ elif ! grep -qx '{"name": "CTFE func: f"}' out/lib.time-trace; then
     failures=$((failures + 1))
 fi
 
-# Without a profile, the compiler's stdout still reaches the action's stdout.
-if ! LDC2_REAL="$PWD/fake_ldc2" bash "$wrapper" -of=out/lib.a > log 2>&1 || ! grep -qx "compiler output" log; then
-    echo "FAIL compiler stdout is lost without a profile:"; cat log
+# Without a profile, the compiler's stdout still reaches the action's stdout. The wrapper's tee runs
+# asynchronously and can write after the wrapper exits; $(...) waits for it to close the pipe.
+if ! out=$(LDC2_REAL="$PWD/fake_ldc2" bash "$wrapper" -of=out/lib.a 2>&1) || ! grep -qx "compiler output" <<< "$out"; then
+    echo "FAIL compiler stdout is lost without a profile:"; echo "$out"
     failures=$((failures + 1))
 fi
 
