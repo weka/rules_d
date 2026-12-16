@@ -11,7 +11,7 @@ def _d_library_break_impl(ctx):
     d_info = compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = True)
     return [
         d_info,
-        OutputGroupInfo(time_traces = d_info.time_traces),
+        OutputGroupInfo(time_traces = d_info.time_traces, ctfe_coverages = d_info.ctfe_coverages),
     ]
 
 d_library_break = rule(
@@ -27,7 +27,7 @@ def _d_library_continue_impl(ctx):
     return [
         d_info,
         DefaultInfo(files = files),
-        OutputGroupInfo(time_traces = d_info.time_traces),
+        OutputGroupInfo(time_traces = d_info.time_traces, ctfe_coverages = d_info.ctfe_coverages),
     ]
 
 d_library_continue = rule(
