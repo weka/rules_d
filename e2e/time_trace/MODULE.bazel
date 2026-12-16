@@ -13,5 +13,6 @@ local_path_override(
     path = "../..",
 )
 
-# Registered by the root module, so it is tried before rules_d's own; it only matches with --//:trace.
-register_toolchains("//:time_trace_toolchain")
+# Registered by the root module, so they are tried before rules_d's own; each only matches with
+# its flag, --//:trace or --//:ctfe_coverage.
+register_toolchains("//:time_trace_toolchain", "//:ctfe_coverage_toolchain")

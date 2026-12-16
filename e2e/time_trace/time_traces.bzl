@@ -38,12 +38,12 @@ time_traces = rule(
 )
 
 def _trace_off_impl(_settings, _attr):
-    return {"//:trace": False}
+    return {"//:trace": False, "//:ctfe_coverage": False}
 
 _trace_off = transition(
     implementation = _trace_off_impl,
     inputs = [],
-    outputs = ["//:trace"],
+    outputs = ["//:trace", "//:ctfe_coverage"],
 )
 
 def _traced_toolchain_impl(ctx):
@@ -68,7 +68,7 @@ traced_toolchain = rule(
             doc = "Compiler flags added in the dbg and fastbuild modes.",
             mandatory = True,
         ),
-        # Resolved with --//:trace off, so that it is the default toolchain and not this one.
+        # Resolved with --//:trace and --//:ctfe_coverage off, so that it is the default toolchain and not this one.
         "_base": attr.label(
             default = "@rules_d//d:resolved_toolchain",
             cfg = _trace_off,

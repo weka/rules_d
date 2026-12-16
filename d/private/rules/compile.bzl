@@ -253,6 +253,10 @@ def _time_trace_enabled(flags):
             enabled = "=" not in f or f.split("=", 1)[1].lower() not in ("false", "0")
     return enabled
 
+def _is_bare_ctfe_coverage(flag):
+    # ldc2 needs -ctfe-coverage=<file>; a bare -ctfe-coverage asks rules_d to declare the file.
+    return flag.lstrip("-") == "ctfe-coverage"
+
 def _compilation_impl(ctx, target_type, config, toolchain, imports, string_imports, compiler_flags, versions, global_versions, all_d_deps, source_map):
     compilation_mode = ctx.var["COMPILATION_MODE"]
     single_object = config.single_object
@@ -265,7 +269,7 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
 
     # Apply compiler flags in order: toolchain common, toolchain per-mode, user flags
     toolchain_flags = (toolchain.compiler_flags or []) + (toolchain.compiler_flags_per_mode or {}).get(compilation_mode, [])
-    args.add_all(toolchain_flags)
+    args.add_all([f for f in toolchain_flags if not _is_bare_ctfe_coverage(f)])
 
     # Feature flags defined by the toolchain.  Feature flags are resolved
     # per-target from ctx.attr.d_features and are NOT stored in DInfo, so they
@@ -292,6 +296,15 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     if _time_trace_enabled(toolchain_flags):
         time_trace = ctx.actions.declare_file(ctx.label.name + ".time-trace")
         args.add(time_trace, format = "--ftime-trace-file=%s")
+
+    ctfe_coverage = None
+    if _sets_flag(user_flags + target_feature_flags, "ctfe-coverage"):
+        fail("%s: set -ctfe-coverage in the toolchain's compiler flags, not in dopts or a d_feature: only those get a declared file." % ctx.label)
+    if any([_flag_name(f) == "ctfe-coverage" and not _is_bare_ctfe_coverage(f) for f in toolchain_flags]):
+        fail("%s: give -ctfe-coverage without a file: rules_d names one per compile." % ctx.label)
+    if any([_is_bare_ctfe_coverage(f) for f in toolchain_flags]):
+        ctfe_coverage = ctx.actions.declare_file(ctx.label.name + ".ctfe-coverage")
+        args.add(ctfe_coverage, format = "-ctfe-coverage=%s")
 
     for src in srcs:
         if src in source_map:
@@ -426,6 +439,8 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     outputs = [compile_output] + bc_objs
     if time_trace:
         outputs.append(time_trace)
+    if ctfe_coverage:
+        outputs.append(ctfe_coverage)
     tools = [toolchain.d_compiler[DefaultInfo].files_to_run]
     # Add ar_tool to tools if using it for unpacking
     if compile_via_bc and toolchain.ar_tool:
@@ -465,6 +480,7 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
         bc_object = bc_obj,
         bc_library_to_link = bc_library_to_link,
         time_trace = time_trace,
+        ctfe_coverage = ctfe_coverage,
     )
 
 def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = False, cycle_breaker_lib = None):
@@ -610,6 +626,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
     bc_output = None
     bc_library_to_link = None
     time_trace = None
+    ctfe_coverage = None
     # Skip compilation if no sources (header-only or deps-only library)
     if has_srcs and not cycle_breaker:
         compilation_result = _compilation_impl(ctx, target_type, config, toolchain, imports, string_imports, compiler_flags, versions, global_versions, all_d_deps, our_source_map)
@@ -618,6 +635,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         bc_output = compilation_result.bc_object
         bc_library_to_link = compilation_result.bc_library_to_link
         time_trace = compilation_result.time_trace
+        ctfe_coverage = compilation_result.ctfe_coverage
 
     # Expand $(location ...) / $(execpath ...) / $(rootpath ...) against the
     # rule's additional_linker_inputs (matching cc_library.linkopts semantics).
@@ -690,5 +708,9 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         time_traces = depset(
             direct = [time_trace] if time_trace else [],
             transitive = [d.time_traces for d in all_d_deps + linkonly_d_deps],
+        ),
+        ctfe_coverages = depset(
+            direct = [ctfe_coverage] if ctfe_coverage else [],
+            transitive = [d.ctfe_coverages for d in all_d_deps + linkonly_d_deps],
         ),
     )
