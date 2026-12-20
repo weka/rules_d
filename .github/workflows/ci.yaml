@@ -29,6 +29,8 @@ jobs:
           {"folder": "e2e/time_trace", "bzlmodEnabled": false}
         ]
       bazel_test_command: $GITHUB_WORKSPACE/.github/workflows/libxml2_for_ldc.sh && bazel test --config=ci //...
+      # The test command is bash; Windows runs it in PowerShell.
+      exclude_windows: true
   pre-commit:
     runs-on: ubuntu-latest
     steps:
