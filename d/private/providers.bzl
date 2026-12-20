@@ -16,7 +16,8 @@ def _dinfo_init(
         versions = None,
         libs_bc = None,
         libs_non_bc = None,
-        time_traces = None):
+        time_traces = None,
+        ctfe_coverages = None):
     """Initializes the DInfo provider."""
     return {
         "bc_output": bc_output,
@@ -34,6 +35,7 @@ def _dinfo_init(
         "libs_bc": libs_bc or depset(),
         "libs_non_bc": libs_non_bc or depset(),
         "time_traces": time_traces or depset(),
+        "ctfe_coverages": ctfe_coverages or depset(),
     }
 
 DInfo, _new_dinfo = provider(
@@ -54,6 +56,7 @@ DInfo, _new_dinfo = provider(
         "libs_bc": "A depset of bitcode library files.",
         "libs_non_bc": "A depset of non-bitcode library files.",
         "time_traces": "A depset of --ftime-trace profiles of this target and its transitive D deps, empty unless the toolchain's flags enable --ftime-trace.",
+        "ctfe_coverages": "A depset of -ctfe-coverage files (the lines CTFE interpreted) of this target and its transitive D deps, empty unless the toolchain's flags hold a bare -ctfe-coverage.",
     },
     init = _dinfo_init,
 )

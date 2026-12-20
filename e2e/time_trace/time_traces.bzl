@@ -37,13 +37,15 @@ time_traces = rule(
     },
 )
 
+_TOOLCHAIN_FLAGS = ["//:trace", "//:ctfe_coverage", "//:ctfe_coverage_common", "//:ctfe_coverage_named"]
+
 def _trace_off_impl(_settings, _attr):
-    return {"//:trace": False}
+    return {flag: False for flag in _TOOLCHAIN_FLAGS}
 
 _trace_off = transition(
     implementation = _trace_off_impl,
     inputs = [],
-    outputs = ["//:trace"],
+    outputs = _TOOLCHAIN_FLAGS,
 )
 
 def _traced_toolchain_impl(ctx):
@@ -54,6 +56,7 @@ def _traced_toolchain_impl(ctx):
     for mode in ("dbg", "fastbuild"):
         per_mode[mode] = per_mode.get(mode, []) + ctx.attr.flags
     fields["compiler_flags_per_mode"] = per_mode
+    fields["compiler_flags"] = (info.compiler_flags or []) + ctx.attr.common_flags
     return [platform_common.ToolchainInfo(
         default = base[DefaultInfo],
         d_toolchain_info = DToolchainInfo(**fields),
@@ -62,13 +65,15 @@ def _traced_toolchain_impl(ctx):
 
 traced_toolchain = rule(
     implementation = _traced_toolchain_impl,
-    doc = "rules_d's default D toolchain with `flags` added to its dbg and fastbuild compiler flags.",
+    doc = "rules_d's default D toolchain with `flags` added to its dbg and fastbuild compiler flags, and `common_flags` to its flags for every mode.",
     attrs = {
+        "common_flags": attr.string_list(
+            doc = "Compiler flags added in every mode.",
+        ),
         "flags": attr.string_list(
             doc = "Compiler flags added in the dbg and fastbuild modes.",
-            mandatory = True,
         ),
-        # Resolved with --//:trace off, so that it is the default toolchain and not this one.
+        # Resolved with every toolchain flag of this module off, so that it is the default toolchain and not this one.
         "_base": attr.label(
             default = "@rules_d//d:resolved_toolchain",
             cfg = _trace_off,

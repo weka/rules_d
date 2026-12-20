@@ -1,6 +1,14 @@
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
 load("@rules_d//d:defs.bzl", "d_library", "d_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(
+    ":ctfe_coverage_test.bzl",
+    "ctfe_coverage_common_opt_test",
+    "ctfe_coverage_in_dopts_test",
+    "ctfe_coverage_named_file_test",
+    "ctfe_coverage_off_test",
+    "ctfe_coverage_on_test",
+)
 load(":time_traces.bzl", "time_traces", "traced_toolchain")
 
 bool_flag(
@@ -73,4 +81,123 @@ sh_test(
         ":traces_on",
     ],
     target_compatible_with = ["@platforms//os:linux"],
+)
+
+bool_flag(
+    name = "ctfe_coverage",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "ctfe_coverage_on",
+    flag_values = {":ctfe_coverage": "true"},
+)
+
+# rules_d's default toolchain plus a bare -ctfe-coverage, as wekapp sets it. The upstream ldc2
+# these tests use has no -ctfe-coverage, so the tests below only analyze, never compile.
+traced_toolchain(
+    name = "ldc_ctfe_coverage_toolchain",
+    flags = ["-ctfe-coverage"],
+)
+
+toolchain(
+    name = "ctfe_coverage_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_settings = [":ctfe_coverage_on"],
+    toolchain = ":ldc_ctfe_coverage_toolchain",
+    toolchain_type = "@rules_d//d:toolchain_type",
+)
+
+ctfe_coverage_on_test(
+    name = "ctfe_coverage_on_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":ctfe_test",
+)
+
+ctfe_coverage_off_test(
+    name = "ctfe_coverage_off_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":ctfe_test",
+)
+
+bool_flag(
+    name = "ctfe_coverage_common",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "ctfe_coverage_common_on",
+    flag_values = {":ctfe_coverage_common": "true"},
+)
+
+# The bare -ctfe-coverage in the flags of every mode rather than per mode.
+traced_toolchain(
+    name = "ldc_ctfe_coverage_common_toolchain",
+    common_flags = ["-ctfe-coverage"],
+)
+
+toolchain(
+    name = "ctfe_coverage_common_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_settings = [":ctfe_coverage_common_on"],
+    toolchain = ":ldc_ctfe_coverage_common_toolchain",
+    toolchain_type = "@rules_d//d:toolchain_type",
+)
+
+ctfe_coverage_common_opt_test(
+    name = "ctfe_coverage_common_opt_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":ctfe_test",
+)
+
+bool_flag(
+    name = "ctfe_coverage_named",
+    build_setting_default = False,
+)
+
+config_setting(
+    name = "ctfe_coverage_named_on",
+    flag_values = {":ctfe_coverage_named": "true"},
+)
+
+traced_toolchain(
+    name = "ldc_ctfe_coverage_named_toolchain",
+    common_flags = ["-ctfe-coverage=ctfe.txt"],
+)
+
+toolchain(
+    name = "ctfe_coverage_named_toolchain",
+    exec_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    target_settings = [":ctfe_coverage_named_on"],
+    toolchain = ":ldc_ctfe_coverage_named_toolchain",
+    toolchain_type = "@rules_d//d:toolchain_type",
+)
+
+ctfe_coverage_named_file_test(
+    name = "ctfe_coverage_named_file_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":ctfe_lib",
+)
+
+# Fails analysis on purpose; only ctfe_coverage_in_dopts_test builds it.
+d_library(
+    name = "ctfe_dopts_lib",
+    srcs = ["ctfe_lib.d"],
+    dopts = ["-ctfe-coverage"],
+    tags = ["manual"],
+)
+
+ctfe_coverage_in_dopts_test(
+    name = "ctfe_coverage_in_dopts_test",
+    target_compatible_with = ["@platforms//os:linux"],
+    target_under_test = ":ctfe_dopts_lib",
 )
