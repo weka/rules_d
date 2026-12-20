@@ -1,4 +1,4 @@
-load("@rules_d//d:defs.bzl", "d_library", "d_binary")
+load("@rules_d//d:defs.bzl", "d_binary", "d_library")
 
 # Test: d_binary with custom project_root
 # Verifies that binary targets work correctly with package-relative module names
@@ -6,8 +6,8 @@ d_library(
     name = "lib",
     srcs = ["lib.d"],
     compile_via_bc = "on",
-    qualified_object_file_names = "on",
     project_root = ".",
+    qualified_object_file_names = "on",
 )
 
 d_binary(

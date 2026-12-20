@@ -132,11 +132,10 @@ def compute_project_root(ctx, project_root_attr):
         # Absolute path from repo root
         return project_root_attr.strip("/")
 
-def validate_sources_under_project_root(ctx, srcs, project_root, source_map):
+def validate_sources_under_project_root(srcs, project_root, source_map):
     """Validates that all source files are under the project root.
 
     Args:
-        ctx: Rule context
         srcs: List of source files
         project_root: Project root path
         source_map: Dictionary mapping (generated or preprocessed) source files to their expected locations
@@ -152,8 +151,10 @@ def validate_sources_under_project_root(ctx, srcs, project_root, source_map):
             src_path = source_map[src]
         if not src_path.startswith(project_root + "/") and src_path != project_root:
             fail(("Source file {} is not under project_root '{}'. " +
-                 "All sources must be under the specified project root.").format(
-                     src_path, project_root))
+                  "All sources must be under the specified project root.").format(
+                src_path,
+                project_root,
+            ))
 
 def compute_object_file_names(ctx, srcs, qualified, project_root = "", source_map = {}):
     """Computes expected object file names from D source files.
@@ -191,7 +192,9 @@ def compute_object_file_names(ctx, srcs, qualified, project_root = "", source_ma
             if project_root:
                 if not src_path.startswith(project_root + "/"):
                     fail("Source file {} is not under project_root '{}'".format(
-                        src_path, project_root))
+                        src_path,
+                        project_root,
+                    ))
                 rel_path = src_path[len(project_root) + 1:]
             else:
                 rel_path = src_path

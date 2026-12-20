@@ -3,9 +3,10 @@ Helper rules to allow breaking cyclic dependencies between libraries.
 
 Not intended for direct use, only for use from the cycle breaking d_library wrapper macro.
 """
+
 load("@bazel_skylib//lib:dicts.bzl", "dicts")
-load("//d/private/rules:compile.bzl", "compilation_action", "library_attrs", "TARGET_TYPE")
 load("//d/private:providers.bzl", "DInfo")
+load("//d/private/rules:compile.bzl", "TARGET_TYPE", "compilation_action", "library_attrs")
 
 def _d_library_break_impl(ctx):
     d_info = compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = True)

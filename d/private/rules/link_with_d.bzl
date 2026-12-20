@@ -39,6 +39,7 @@ def link_with_d_action(ctx, d_info, fat_lto, additional_outputs = []):
     alwayslink_libraries = []
     for linker_input in context.linker_inputs.to_list():
         args.add_all(linker_input.user_link_flags, format_each = "-L=%s")
+
         # ok, this is a shady part. Unless we disable "supports_pic" feature in the cc_toolchain,
         # we might get some cc libraries with only `pic_static_library` set.
         # we can fall back to using it, but mixing pic and nopic code usually breaks at link time.
@@ -55,6 +56,7 @@ def link_with_d_action(ctx, d_info, fat_lto, additional_outputs = []):
         ctx.actions.write(empty_object, "")
         object = empty_object
     args.add(object)
+
     # LDC doesn't support mixing libs and flags, so we have to unpack the archives and pass the object files
     # to the linker. This is a bit of a hack, but it works.
     # Also, when compiling via bitcode, we already have the unpacked object files, but we don't pass that

@@ -6,11 +6,11 @@ d_library(
         "api.d",
         "impl.d",
     ],
-    exports = [
-        "api.d",
-    ],
     implementation_deps = [
         ":internal",
+    ],
+    exports = [
+        "api.d",
     ],
 )
 

@@ -16,7 +16,7 @@ d_library(
 )
 ```
 """
+
 load("//d/private/macros:d_library_cycles.bzl", _d_library_cycles = "d_library_cycles")
 
 d_library = _d_library_cycles
-    

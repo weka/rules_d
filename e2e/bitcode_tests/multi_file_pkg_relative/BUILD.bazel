@@ -17,9 +17,9 @@ d_library(
     name = "math_lib_bc_qualified_pkg_relative",
     srcs = MULTI_FILE_SRCS,
     compile_via_bc = "on",
-    single_object = "off",
-    qualified_object_file_names = "on",
     project_root = ".",
+    qualified_object_file_names = "on",
+    single_object = "off",
 )
 
 d_test(
@@ -34,14 +34,14 @@ d_library(
     name = "math_lib_bc_qualified_pkg_relative_no_fix",
     srcs = MULTI_FILE_SRCS,
     compile_via_bc = "on",
-    single_object = "off",
     qualified_object_file_names = "on",
+    single_object = "off",
     tags = ["manual"],  # Don't build automatically - expected to fail
 )
 
 d_test(
     name = "pkg_relative_test_no_fix",
     srcs = ["multi_file_test.d"],
-    deps = [":math_lib_bc_qualified_pkg_relative_no_fix"],
     tags = ["manual"],  # Don't run automatically - expected to fail
+    deps = [":math_lib_bc_qualified_pkg_relative_no_fix"],
 )

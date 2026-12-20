@@ -3,7 +3,7 @@
 def write_source_map(ctx, source_map):
     """Writes the source map to a file."""
     source_map_file = ctx.actions.declare_file(ctx.label.name + "_source_map.txt")
-    ctx.actions.write(source_map_file, "\n".join(["{src} {dest}".format(src=src.path, dest=dest) for src, dest in source_map.items()]))
+    ctx.actions.write(source_map_file, "\n".join(["{src} {dest}".format(src = src.path, dest = dest) for src, dest in source_map.items()]))
     return source_map_file
 
 def merge_source_maps(source_maps):
@@ -21,7 +21,7 @@ def merge_source_maps(source_maps):
     for source_map in source_maps:
         for src, dest in source_map.items():
             if src in reverse_map:
-                fail("Source file {src} is already in the source map, but it's being mapped to {dest} and {dest2}.".format(src=src, dest=reverse_map[src], dest2=dest))
+                fail("Source file {src} is already in the source map, but it's being mapped to {dest} and {dest2}.".format(src = src, dest = reverse_map[src], dest2 = dest))
             reverse_map[dest] = src
             result[src] = dest
     return result

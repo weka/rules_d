@@ -7,6 +7,7 @@ This document describes the bitcode compilation feature for D libraries, which e
 Bitcode compilation allows D libraries to be compiled to LLVM bitcode intermediate representation, which can then be optimized at link time. This enables whole-program optimization and can lead to better performance.
 
 The workflow consists of three stages:
+
 1. **Stage 1**: Compile D sources to bitcode archive and unpack
 2. **Stage 2**: Compile each bitcode object to native code with LLC (parallel)
 3. **Stage 3**: Repack native objects into final archive
@@ -58,6 +59,7 @@ Controls whether a library is compiled via bitcode. Accepts three values:
 - `"off"`: Disable bitcode compilation for this target
 
 Example:
+
 ```starlark
 d_library(
     name = "optimized_lib",
@@ -77,11 +79,13 @@ d_library(
 Controls object file naming within archives. When enabled, uses fully qualified names (e.g., `package.path.file.o` instead of `file.o`).
 
 Accepts three values:
+
 - `"auto"` (default): Use the toolchain's default setting
 - `"on"`: Use qualified names (adds `--oq` flag to LDC)
 - `"off"`: Use basename only
 
 Example:
+
 ```starlark
 d_library(
     name = "mylib",
@@ -96,6 +100,7 @@ This is useful when you have multiple files with the same basename in different 
 ### `single_object` Attribute
 
 Controls library compilation mode:
+
 - `"auto"` (default): Use toolchain default
 - `"on"`: Single object mode (archive with one object file)
 - `"off"`: Multi-object mode (archive with multiple object files)
@@ -103,6 +108,7 @@ Controls library compilation mode:
 Bitcode compilation works with both modes.
 
 Example:
+
 ```starlark
 d_library(
     name = "single_obj_lib",
@@ -142,6 +148,7 @@ d_toolchain_config(
 ### System Tool Fallbacks
 
 If `llc_compiler` or `ar_tool` are not specified in the toolchain configuration, the build will use the system versions from PATH:
+
 - `llc` - LLVM static compiler
 - `ar` - Archive tool from binutils
 
@@ -267,18 +274,21 @@ d_library(
 ### Error: "llc: command not found"
 
 The `llc` tool is not in your PATH. Either:
+
 1. Install LLVM tools: `apt install llvm` (Ubuntu) or `brew install llvm` (macOS)
 2. Configure `llc_compiler` in your toolchain to point to llc
 
 ### Error: "ar: command not found"
 
 The `ar` tool is not in your PATH. Either:
+
 1. Install binutils: `apt install binutils` (Ubuntu)
 2. Configure `ar_tool` in your toolchain to point to ar
 
 ### Error: "No such file or directory: .bc.a"
 
 This usually indicates a problem with the bitcode archive generation. Check:
+
 1. LDC compiler supports `-flto=full` flag
 2. `output_bc_flags` is set correctly in toolchain config
 3. Library has source files to compile
@@ -286,6 +296,7 @@ This usually indicates a problem with the bitcode archive generation. Check:
 ### Error: "Bitcode compilation requested but toolchain.output_bc_flags not set"
 
 Add `output_bc_flags` to your toolchain configuration:
+
 ```starlark
 d_toolchain_config(
     # ...

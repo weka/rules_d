@@ -9,8 +9,8 @@ d_library(
         "string_utils.d",
     ],
     compile_via_bc = "on",
-    single_object = "on",
     project_root = ".",
+    single_object = "on",
 )
 
 d_test(

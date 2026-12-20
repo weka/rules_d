@@ -5,12 +5,12 @@ load("@bazel_skylib//lib:paths.bzl", "paths")
 load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
 load("@rules_cc//cc:defs.bzl", "cc_common")
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
-load("//d:providers.bzl", "DSourceInfo", "DDepsInfo")
+load("//d:providers.bzl", "DDepsInfo", "DSourceInfo")
 load("//d/private:providers.bzl", "DInfo")
 load("//d/private/rules:bitcode.bzl", "compile_bitcode_single_action", "compile_bitcode_to_native", "repack_native_objects")
 load("//d/private/rules:hdrgen.bzl", "generate_headers_action")
+load("//d/private/rules:source_map.bzl", "filter_source_map", "merge_source_maps", "write_source_map")
 load("//d/private/rules:utils.bzl", "compute_object_file_names", "compute_project_root", "object_file_name", "resolve_tristate_flag", "static_library_name", "validate_sources_under_project_root")
-load("//d/private/rules:source_map.bzl", "write_source_map", "filter_source_map", "merge_source_maps")
 
 D_FILE_EXTENSIONS = [".d", ".di"]
 
@@ -192,7 +192,7 @@ def _compilation_config_from_ctx(ctx, target_type, srcs):
         # Verify compiler supports single object mode
         if not toolchain.single_obj_flag:
             fail("Single object mode requested but not supported by compiler. " +
-                    "Use LDC toolchain or set single_object='off'.")
+                 "Use LDC toolchain or set single_object='off'.")
     use_single_action = (target_type != TARGET_TYPE.LIBRARY) or single_object or len(srcs) == 1
     qualified_object_file_names = hasattr(ctx.attr, "qualified_object_file_names") and resolve_tristate_flag(ctx.attr.qualified_object_file_names, toolchain.qualified_object_file_names)
     generate_headers = hasattr(ctx.attr, "generate_headers") and resolve_tristate_flag(ctx.attr.generate_headers, toolchain.generate_headers)
@@ -278,7 +278,8 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     target_feature_flags = []
     if feature_flags:
         effective_features = list(ctx.features) + [
-            f for f in ctx.attr.d_features
+            f
+            for f in ctx.attr.d_features
             if f not in ctx.features
         ]
         for feature in effective_features:
@@ -442,6 +443,7 @@ def _compilation_impl(ctx, target_type, config, toolchain, imports, string_impor
     if ctfe_coverage:
         outputs.append(ctfe_coverage)
     tools = [toolchain.d_compiler[DefaultInfo].files_to_run]
+
     # Add ar_tool to tools if using it for unpacking
     if compile_via_bc and toolchain.ar_tool:
         tools.append(toolchain.ar_tool[DefaultInfo].files_to_run)
@@ -504,7 +506,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
     # Compute project root and validate sources
     project_root = compute_project_root(ctx, ctx.attr.project_root)
     if srcs:
-        validate_sources_under_project_root(ctx, srcs, project_root, source_map)
+        validate_sources_under_project_root(srcs, project_root, source_map)
 
     # Compute import base path for DInfo propagation
     # When project_root is empty string, it means repository root
@@ -516,6 +518,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
             flattened_deps.append(d)
         else:
             flattened_deps.extend(d[DDepsInfo].deps)
+
     # Regular dependencies (propagated to consumers)
     c_deps = [d[CcInfo] for d in flattened_deps if CcInfo in d]
     d_deps = [d[DInfo] for d in flattened_deps if DInfo in d]
@@ -559,6 +562,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
         ctx.attr.dopts,
         transitive = [d.compiler_flags for d in all_d_deps],
     )
+
     # Use project_root for imports instead of package path
     pkg_path = paths.join(ctx.label.workspace_root, ctx.label.package)
     imports = depset(
@@ -607,6 +611,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
             if exports:
                 public_srcs.extend(exports)
                 to_hdrgen = exports
+
             # If no hdrs/exports specified, use all srcs (backward compatibility)
             if public_srcs:
                 direct_interface_srcs = public_srcs
@@ -627,6 +632,7 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
     bc_library_to_link = None
     time_trace = None
     ctfe_coverage = None
+
     # Skip compilation if no sources (header-only or deps-only library)
     if has_srcs and not cycle_breaker:
         compilation_result = _compilation_impl(ctx, target_type, config, toolchain, imports, string_imports, compiler_flags, versions, global_versions, all_d_deps, our_source_map)
@@ -677,12 +683,13 @@ def compilation_action(ctx, target_type = TARGET_TYPE.LIBRARY, cycle_breaker = F
             ] + [d.linking_context.linker_inputs for d in all_c_deps + linkonly_c_deps],
         ),
     )
+
     # For DInfo propagation: use only regular deps (not implementation deps)
     return DInfo(
         bc_output = bc_output,
         bc_linking_context = bc_linking_context,
         compilation_output = output,
-        compiler_flags = compiler_flags, # TODO: revisit this, is accumulating flags a good idea?
+        compiler_flags = compiler_flags,  # TODO: revisit this, is accumulating flags a good idea?
         imports = imports,
         interface_srcs = depset(
             direct_interface_srcs + ctx.files.string_srcs,

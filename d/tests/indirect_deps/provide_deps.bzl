@@ -1,7 +1,8 @@
 """Simple rule to pick dependencies to a target based on a flag."""
+
+load("@rules_cc//cc:defs.bzl", "CcInfo")
 load("//d:providers.bzl", "DDepsInfo")
 load("//d/private:providers.bzl", "DInfo")
-load("@rules_cc//cc:defs.bzl", "CcInfo")
 
 def _provide_deps_impl(ctx):
     return [DDepsInfo(

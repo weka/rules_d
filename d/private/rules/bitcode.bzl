@@ -15,6 +15,7 @@ def compile_bitcode_single_action(ctx, toolchain, bc_obj, bc_archive, output):
     Returns:
         None (output file is written directly)
     """
+
     # Build arguments for llc_archive_compiler.sh
     args = ctx.actions.args()
 

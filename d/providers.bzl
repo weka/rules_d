@@ -1,4 +1,3 @@
-
 """
 Public providers for D.
 
@@ -6,14 +5,13 @@ Currently used for pre-processed sources and routing dependencies via rules.
 """
 
 def _dsourceinfo_init(
-    *,
-    srcs = None,
-    hdrs = None,
-    exports = None,
-    exports_no_hdrs = None,
-    source_map = None,
-    string_srcs = None,
-):
+        *,
+        srcs = None,
+        hdrs = None,
+        exports = None,
+        exports_no_hdrs = None,
+        source_map = None,
+        string_srcs = None):
     return {
         "srcs": srcs or [],
         "hdrs": hdrs or [],
@@ -37,9 +35,8 @@ DSourceInfo, _new_dsourceinfo = provider(
 )
 
 def _ddepsinfo_init(
-    *,
-    deps = None,
-):
+        *,
+        deps = None):
     return {
         "deps": deps or [],
     }
