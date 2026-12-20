@@ -12,9 +12,13 @@ def _ctfe_coverage_on_impl(ctx):
     asserts.equals(env, ["ctfe_lib.ctfe-coverage", "ctfe_test.ctfe-coverage"], _basenames(files))
 
     # ldc2 needs -ctfe-coverage=<file>, so the bare toolchain flag is replaced, never passed on.
-    own = [f for f in files if f.basename == "ctfe_test.ctfe-coverage"][0]
+    # Returning early keeps a failed assert above a failure of this test, not an analysis error.
+    own = [f for f in files if f.basename == "ctfe_test.ctfe-coverage"]
     compiles = [a for a in analysistest.target_actions(env) if a.mnemonic == "Dcompile"]
     asserts.equals(env, 1, len(compiles))
+    if not own or len(compiles) != 1:
+        return analysistest.end(env)
+    own = own[0]
     argv = compiles[0].argv
     asserts.true(env, "-ctfe-coverage=" + own.path in argv, "no -ctfe-coverage=%s in %s" % (own.path, argv))
     asserts.false(env, "-ctfe-coverage" in argv, "the bare -ctfe-coverage reached ldc2: %s" % argv)
