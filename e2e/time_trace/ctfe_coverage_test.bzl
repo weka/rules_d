@@ -33,3 +33,33 @@ def _ctfe_coverage_off_impl(ctx):
     return analysistest.end(env)
 
 ctfe_coverage_off_test = analysistest.make(_ctfe_coverage_off_impl)
+
+# opt passes only the toolchain's common flags, so this checks the bare flag is found there too.
+ctfe_coverage_common_opt_test = analysistest.make(
+    _ctfe_coverage_on_impl,
+    config_settings = {
+        str(Label("//:ctfe_coverage_common")): True,
+        "//command_line_option:compilation_mode": "opt",
+    },
+)
+
+def _expect_failure(message):
+    def _impl(ctx):
+        env = analysistest.begin(ctx)
+        asserts.expect_failure(env, message)
+        return analysistest.end(env)
+
+    return _impl
+
+# A second -ctfe-coverage=<file> would make ldc2 write one file and bazel wait for the other.
+ctfe_coverage_named_file_test = analysistest.make(
+    _expect_failure("give -ctfe-coverage without a file"),
+    expect_failure = True,
+    config_settings = {str(Label("//:ctfe_coverage_named")): True},
+)
+
+# Flags in dopts or a d_feature are not seen when the toolchain's flags decide whether to declare the file.
+ctfe_coverage_in_dopts_test = analysistest.make(
+    _expect_failure("set -ctfe-coverage in the toolchain's compiler flags"),
+    expect_failure = True,
+)
