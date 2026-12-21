@@ -1,4 +1,5 @@
 """No-op source preprocessing."""
+
 load("//d:providers.bzl", "DSourceInfo")
 
 def _preprocess_impl(ctx):

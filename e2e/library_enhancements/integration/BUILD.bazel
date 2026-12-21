@@ -21,8 +21,8 @@ d_library(
         "internal_impl.d",
         "public_service.d",
     ],
-    exports = ["public_service.d"],
     implementation_deps = [":utility_lib"],
+    exports = ["public_service.d"],
 )
 
 # Now this test is a consumer of the service_lib

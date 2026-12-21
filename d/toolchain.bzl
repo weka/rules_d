@@ -48,6 +48,7 @@ DToolchainInfo = provider(
 
 def _expand_toolchain_variables(ctx, input, config = None):
     """Expand toolchain variables in the input string."""
+
     # Get d_compiler_root from either the config or the legacy attribute
     if config and config.d_compiler:
         d_compiler_root = config.d_compiler.label.workspace_root

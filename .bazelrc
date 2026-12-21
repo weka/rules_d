@@ -24,6 +24,12 @@ common --lockfile_mode=update
 # project-specific settings
 startup --windows_enable_symlinks
 
+# boringssl 0.20241024.0, which //tools:d_utils gets through curl, builds with -Werror, and gcc 15
+# (Ubuntu 26.04, the CI runners included) flags its internal.h with -Wdiscarded-qualifiers.
+# Linux only: clang does not know the flag, and under -Werror an unknown flag fails the build.
+build:linux --per_file_copt=external/boringssl[+]/.*@-Wno-error=discarded-qualifiers
+build:linux --host_per_file_copt=external/boringssl[+]/.*@-Wno-error=discarded-qualifiers
+
 # Allows tests to run bazelisk-in-bazel, since this is the cache folder used
 common:ci --disk_cache=~/.cache/bazel
 test:ci --test_env=XDG_CACHE_HOME

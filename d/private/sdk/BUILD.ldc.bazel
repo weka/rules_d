@@ -62,32 +62,39 @@ filegroup(
 
 d_toolchain_config(
     name = "ldc_config",
-    d_compiler = ":dmd",
-    druntime = ":druntime",
-    dub_tool = ":dub",
-    libphobos = ":libphobos",
-    linker_flags = [],
-    rdmd_tool = ":rdmd",
+    codegen_opts_common = ["--relocation-model=pic"],
+    compile_via_bc = False,
     # LDC-specific flags (using ldc2 directly)
     compiler_flags = [
         "-w",  # Enable warnings
-        "--relocation-model=pic"
+        "--relocation-model=pic",
     ],
-    codegen_opts_common = ["--relocation-model=pic"],
-    compiler_flags_dbg = ["-g", "-d-debug", "-d-version=debug_assert"],
-    compiler_flags_opt = ["-O3", "-release"],
-    lib_flags = ["-lib"],
-    single_obj_flag = "--singleobj",
+    compiler_flags_dbg = [
+        "-g",
+        "-d-debug",
+        "-d-version=debug_assert",
+    ],
+    compiler_flags_opt = [
+        "-O3",
+        "-release",
+    ],
+    d_compiler = ":dmd",
+    debug_repo_root_override = "/source",
+    druntime = ":druntime",
+    dub_tool = ":dub",
+    fat_lto = False,
+    hdrgen_flags = ["-Honly"],
     import_flags = ["-I"],
-    version_flag = "-d-version=",
+    lib_flags = ["-lib"],
+    libphobos = ":libphobos",
+    linker_flags = [],
     # LDC supports bitcode with LTO
     output_bc_flags = ["-flto=full"],
     qualified_object_file_names = False,
+    rdmd_tool = ":rdmd",
+    single_obj_flag = "--singleobj",
     single_object = True,
-    compile_via_bc = False,
-    fat_lto = False,
-    hdrgen_flags = ["-Honly"],
-    debug_repo_root_override = "/source",
+    version_flag = "-d-version=",
 )
 
 d_toolchain(

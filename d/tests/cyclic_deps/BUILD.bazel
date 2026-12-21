@@ -18,10 +18,10 @@ d_library(
 
 d_test(
     name = "cyclic_deps_test",
+    srcs = ["cyclic_deps_test.d"],
     args = [
         "--DRT-oncycle=ignore",
     ],
-    srcs = ["cyclic_deps_test.d"],
     linker_script = "linker_script.lld.t",
     deps = [
         ":a",

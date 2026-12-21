@@ -7,8 +7,8 @@ d_library(
     name = "calculator_lib",
     srcs = ["src/calculator.d"],
     compile_via_bc = "on",
-    qualified_object_file_names = "on",
     project_root = "./src",
+    qualified_object_file_names = "on",
 )
 
 d_test(

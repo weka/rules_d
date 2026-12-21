@@ -17,6 +17,7 @@ def _d_library_cycles_impl(name, deps, implementation_deps, link_only_deps, cycl
         )
         return
     cycle_breaker_name = name + cycle_breaker_suffix
+
     # The `-exports` leaf must remain a true leaf — its whole purpose is to
     # carry only this lib's interface (.di or raw .d) without ANY transit
     # to dependencies. We drop `deps`, `implementation_deps`, AND

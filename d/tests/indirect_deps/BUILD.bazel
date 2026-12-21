@@ -14,9 +14,9 @@ d_library(
 
 provide_deps(
     name = "deps",
-    flag = True,
-    deps_true = [":lib1"],
     deps_false = [":lib2"],
+    deps_true = [":lib1"],
+    flag = True,
 )
 
 d_test(
